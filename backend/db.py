@@ -181,6 +181,13 @@ CREATE TABLE IF NOT EXISTS sessions(
   role TEXT NOT NULL,
   created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS seal_mutexes(
+  resource_key TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  code TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at REAL NOT NULL
+);
 """
 
 
@@ -434,6 +441,39 @@ def audit(conn: sqlite3.Connection, actor: str, action: str, target: str, detail
         "INSERT INTO audit_logs(code,actor,action,target,detail,created_at) VALUES(?,?,?,?,?,?)",
         (code, actor, action, target, detail, time.time()),
     )
+
+
+# —— 封条时刻正确性口径：sealed 态必带 sealed_at，缺时刻视同未封 ——
+
+SEALED_OK_SQL = "status='sealed' AND sealed_at IS NOT NULL"
+SEALED_MISSING_TS_SQL = "status='sealed' AND sealed_at IS NULL"
+
+
+def sealed_missing_timestamp_rows(conn: sqlite3.Connection) -> list[dict]:
+    """稽核助手：只核 sealed 时刻戳，列出状态与时刻戳不一致的异常封样。"""
+    return rows_to_list(
+        conn.execute(
+            "SELECT id, code, lot_id, status, sealed_at, sealed_by "
+            "FROM sample_seals WHERE " + SEALED_MISSING_TS_SQL + " ORDER BY id"
+        ).fetchall()
+    )
+
+
+def seal_timestamp_reconcile(conn: sqlite3.Connection) -> list[dict]:
+    """沿革对账：封条态与时刻戳须双写联查，缺时刻挂异常。"""
+    issues = []
+    for row in sealed_missing_timestamp_rows(conn):
+        issues.append(
+            {
+                "sample_id": row["id"],
+                "code": row["code"],
+                "lot_id": row["lot_id"],
+                "status": row["status"],
+                "sealed_at": row["sealed_at"],
+                "issue": "sealed 缺 sealed_at 时刻戳，缺时刻视同未封",
+            }
+        )
+    return issues
 
 
 def require_users():

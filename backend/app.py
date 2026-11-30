@@ -69,8 +69,14 @@ def health():
     with connect() as conn:
         mines = conn.execute("SELECT COUNT(*) c FROM mines").fetchone()["c"]
         lots = conn.execute("SELECT COUNT(*) c FROM ore_lots").fetchone()["c"]
+        # 封条时刻口径：已封样只认 sealed 且带 sealed_at；缺时刻单独暴露，不计入已封
         sealed = conn.execute(
-            "SELECT COUNT(*) c FROM sample_seals WHERE status='sealed'"
+            "SELECT COUNT(*) c FROM sample_seals "
+            "WHERE status='sealed' AND sealed_at IS NOT NULL"
+        ).fetchone()["c"]
+        sealed_missing_ts = conn.execute(
+            "SELECT COUNT(*) c FROM sample_seals "
+            "WHERE status='sealed' AND sealed_at IS NULL"
         ).fetchone()["c"]
         tables = conn.execute(
             "SELECT COUNT(*) c FROM sqlite_master WHERE type='table'"
@@ -84,6 +90,7 @@ def health():
         "mines": mines,
         "ore_lots": lots,
         "sealed_samples": sealed,
+        "sealed_missing_ts": sealed_missing_ts,
         "tables": tables,
         "db": str(DB_PATH),
     }

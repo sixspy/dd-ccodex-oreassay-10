@@ -31,7 +31,8 @@ class AssayResultBody(BaseModel):
 def list_assays(user=Depends(current_user), sample_id: int | None = Query(None)):
     with connect() as conn:
         q = (
-            "SELECT a.*, s.code sample_code, b.name bench_name FROM assay_runs a "
+            "SELECT a.*, s.code sample_code, s.status sample_status, s.sealed_at sample_sealed_at, "
+            "b.name bench_name FROM assay_runs a "
             "JOIN sample_seals s ON s.id=a.sample_id "
             "LEFT JOIN lab_benches b ON b.id=a.bench_id WHERE 1=1"
         )

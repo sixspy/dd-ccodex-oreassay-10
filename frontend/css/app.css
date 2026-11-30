@@ -233,6 +233,18 @@ body {
   color: #d4c4b6;
 }
 .badge.stub { border-color: var(--warn); color: #e0b07a; }
+.badge.badge-bad { border-color: var(--bad); color: #e8a099; background: rgba(196, 95, 82, 0.12); }
+.badge.badge-shadow { border-color: var(--warn); color: #e0b07a; background: rgba(201, 138, 61, 0.1); }
+/* 封条时刻双栏口径着色：无时刻 sealed 禁闪绿 */
+.seal-bad { color: #e8a099; font-weight: 700; }
+.seal-ok { color: #9ed4b0; font-weight: 600; }
+.seal-shadow { color: #e0b07a; }
+.muted-cell { color: var(--slate-dim); }
+.seal-audit { border-color: rgba(196, 95, 82, 0.45); }
+.audit-list { margin: 0.4rem 0 0; padding-left: 1.1rem; color: #e8a099; font-size: 0.84rem; }
+.audit-list li { margin-bottom: 0.25rem; }
+.stat.stat-bad { border-color: var(--bad); background: rgba(196, 95, 82, 0.14); }
+.stat.stat-bad .v { color: #e8a099; }
 .stub-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

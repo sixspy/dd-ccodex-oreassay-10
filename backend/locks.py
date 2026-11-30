@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from typing import Annotated
 
@@ -12,6 +13,17 @@ from auth import current_user, require_roles
 from db import audit, connect, row_to_dict, rows_to_list
 
 router = APIRouter(prefix="/api/locks", tags=["locks"])
+
+# 封条时刻互斥占位键前缀，键口径全台冻结：seal:timestamp:<sample_id>
+SEAL_TS_PREFIX = "seal:timestamp:"
+
+
+def seal_timestamp_key(sample_id: int) -> str:
+    return f"{SEAL_TS_PREFIX}{sample_id}"
+
+
+def _lock_event_code(prefix: str) -> str:
+    return f"{prefix}-{int(time.time() * 1000) % 10_000_000:07d}-{os.urandom(2).hex()}"
 
 
 class LockBody(BaseModel):
@@ -40,7 +52,7 @@ def try_acquire(conn, resource_key: str, holder: str, reason: str = "") -> bool:
         return False
     if existing:
         return True
-    code = f"LK-{int(time.time() * 1000) % 10_000_000:07d}-{os.urandom(2).hex()}"
+    code = _lock_event_code("LK")
     conn.execute(
         "INSERT INTO lock_events(code,resource_key,holder,action,reason,created_at) "
         "VALUES(?,?,?,?,?,?)",
@@ -55,11 +67,70 @@ def release(conn, resource_key: str, holder: str | None = None) -> None:
         return
     if holder and cur != holder:
         raise HTTPException(409, "仅持有者方可释放")
-    code = f"LKR-{int(time.time() * 1000) % 10_000_000:07d}-{os.urandom(2).hex()}"
+    code = _lock_event_code("LKR")
     conn.execute(
         "INSERT INTO lock_events(code,resource_key,holder,action,reason,created_at) "
         "VALUES(?,?,?,?,?,?)",
         (code, resource_key, holder or cur, "release", "", time.time()),
+    )
+
+
+def try_acquire_seal_timestamp(
+    conn, sample_id: int, holder: str, reason: str = "封条时刻互斥"
+) -> bool:
+    """封条时刻互斥：同一样同一时刻只准一个封样写路径持成功位。
+
+    底层 seal_mutexes 以 resource_key 为主键，INSERT 本身即原子占位；
+    落败方禁成功位，只写争用占位（lock_events.action='contend'）。
+    """
+    key = seal_timestamp_key(sample_id)
+    # 兼容既有化验台锁：同键已被他人持有时同样判负
+    legacy = _holder(conn, key)
+    if legacy and legacy != holder:
+        _write_contention(conn, key, holder, reason)
+        return False
+    code = _lock_event_code("LKST")
+    try:
+        conn.execute(
+            "INSERT INTO seal_mutexes(resource_key,holder,code,reason,created_at) "
+            "VALUES(?,?,?,?,?)",
+            (key, holder, code, reason, time.time()),
+        )
+    except sqlite3.IntegrityError:
+        _write_contention(conn, key, holder, reason)
+        return False
+    except sqlite3.OperationalError as exc:  # database locked 等并发写冲突，按争用落败处理
+        _write_contention(conn, key, holder, f"{reason}：{exc}")
+        return False
+    conn.execute(
+        "INSERT INTO lock_events(code,resource_key,holder,action,reason,created_at) "
+        "VALUES(?,?,?,?,?,?)",
+        (code, key, holder, "acquire", reason, time.time()),
+    )
+    return True
+
+
+def _write_contention(conn, resource_key: str, holder: str, reason: str) -> None:
+    """落败方零正式改，只留争用占位。"""
+    conn.execute(
+        "INSERT INTO lock_events(code,resource_key,holder,action,reason,created_at) "
+        "VALUES(?,?,?,?,?,?)",
+        (_lock_event_code("LKC"), resource_key, holder, "contend", reason, time.time()),
+    )
+
+
+def release_seal_timestamp(conn, sample_id: int, holder: str) -> None:
+    key = seal_timestamp_key(sample_id)
+    cur = conn.execute(
+        "SELECT holder FROM seal_mutexes WHERE resource_key=?", (key,)
+    ).fetchone()
+    if not cur or cur["holder"] != holder:
+        return
+    conn.execute("DELETE FROM seal_mutexes WHERE resource_key=?", (key,))
+    conn.execute(
+        "INSERT INTO lock_events(code,resource_key,holder,action,reason,created_at) "
+        "VALUES(?,?,?,?,?,?)",
+        (_lock_event_code("LKSTR"), key, holder, "release", "封条时刻互斥释放", time.time()),
     )
 
 

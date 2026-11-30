@@ -28,7 +28,18 @@ def list_lots(
     status: str | None = Query(None),
 ):
     with connect() as conn:
-        q = "SELECT l.*, m.name mine_name FROM ore_lots l JOIN mines m ON m.id=l.mine_id WHERE 1=1"
+        q = (
+            "SELECT l.*, m.name mine_name, "
+            "COALESCE(sc.sealed_ok,0) sealed_ok, "
+            "COALESCE(sc.sealed_missing_ts,0) sealed_missing_ts "
+            "FROM ore_lots l JOIN mines m ON m.id=l.mine_id "
+            "LEFT JOIN ("
+            "SELECT lot_id, "
+            "SUM(CASE WHEN status='sealed' AND sealed_at IS NOT NULL THEN 1 ELSE 0 END) sealed_ok, "
+            "SUM(CASE WHEN status='sealed' AND sealed_at IS NULL THEN 1 ELSE 0 END) sealed_missing_ts "
+            "FROM sample_seals GROUP BY lot_id"
+            ") sc ON sc.lot_id=l.id WHERE 1=1"
+        )
         args: list = []
         if mine_id:
             q += " AND l.mine_id=?"

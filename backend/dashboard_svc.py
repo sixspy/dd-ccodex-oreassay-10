@@ -20,7 +20,16 @@ def dashboard(user=Depends(current_user)):
             r["status"]: r["c"]
             for r in conn.execute("SELECT status, COUNT(*) c FROM ore_lots GROUP BY status").fetchall()
         }
-        samples_sealed = c("SELECT COUNT(*) FROM sample_seals WHERE status='sealed'")
+        # 封条时刻正确性口径：已封样只计 sealed 且 sealed_at 非空；缺时刻单列，禁止闪绿
+        samples_sealed = c(
+            "SELECT COUNT(*) FROM sample_seals WHERE status='sealed' AND sealed_at IS NOT NULL"
+        )
+        samples_sealed_missing_ts = c(
+            "SELECT COUNT(*) FROM sample_seals WHERE status='sealed' AND sealed_at IS NULL"
+        )
+        samples_shadow_sealed = c(
+            "SELECT COUNT(*) FROM sample_seals WHERE status='shadow_sealed'"
+        )
         samples_draft = c("SELECT COUNT(*) FROM sample_seals WHERE status='draft'")
         official_certs = c(
             "SELECT COUNT(*) FROM grade_certs WHERE cert_kind='official' AND status='active'"
@@ -39,6 +48,8 @@ def dashboard(user=Depends(current_user)):
             "ore_lots": c("SELECT COUNT(*) FROM ore_lots"),
             "lots_by_status": lots_by,
             "samples_sealed": samples_sealed,
+            "samples_sealed_missing_ts": samples_sealed_missing_ts,
+            "samples_shadow_sealed": samples_shadow_sealed,
             "samples_draft": samples_draft,
             "official_grade_certs": official_certs,
             "moisture_locked": moisture_locked,

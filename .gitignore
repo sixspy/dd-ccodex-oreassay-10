@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# 运行期临时库（测试与活体核验自建）；已跟踪的 app.db/test_app.db 不受影响
+data/feat_*.db
+data/e2e_*.db
+data/live_*.db

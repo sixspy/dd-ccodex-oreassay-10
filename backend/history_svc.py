@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 
 from auth import current_user
-from db import connect, rows_to_list
+from db import connect, rows_to_list, seal_timestamp_reconcile
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
@@ -32,3 +32,15 @@ def entity_history(entity_type: str, entity_id: int, user=Depends(current_user))
                 (entity_type, entity_id),
             ).fetchall()
         )
+
+
+@router.get("/seal-timestamp/reconcile")
+def seal_timestamp_reconciliation(user=Depends(current_user)):
+    """封条态与时刻戳双写联查沿革对账：sealed 缺 sealed_at 即挂异常。"""
+    with connect() as conn:
+        items = seal_timestamp_reconcile(conn)
+        return {
+            "rule": "封样=状态+时刻双栏，封条态与时刻戳须双写联查",
+            "count": len(items),
+            "items": items,
+        }

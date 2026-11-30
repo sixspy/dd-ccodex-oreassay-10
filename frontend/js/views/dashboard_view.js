@@ -11,10 +11,17 @@ window.OADashboard = {
   },
   template: `
   <div class="view-dashboard">
-    <h2 class="section-title">化验交割总览</h2>
+    <h2 class="section-title">化验交割总览 · 封条时刻口径</h2>
     <div class="msg err" v-if="err">{{ err }}</div>
+    <div class="panel seal-audit" v-if="d && d.samples_sealed_missing_ts > 0">
+      <h3 class="seal-bad">封条时刻红警：存在 sealed 缺 sealed_at 封样 {{ d.samples_sealed_missing_ts }} 笔</h3>
+      <p class="muted">缺时刻视同未封，不计入「已封样」，禁止无时刻齐套闪绿；请至封样页或沿革页对账处置。</p>
+    </div>
     <div class="grid-cards" v-if="d">
-      <div class="stat" v-for="(v,k) in statMap" :key="k"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>
+      <div class="stat" v-for="(v,k) in statMap" :key="k"
+           :class="k === '封样缺时刻' && v > 0 ? 'stat-bad' : ''">
+        <div class="k">{{ k }}</div><div class="v">{{ v }}</div>
+      </div>
     </div>
     <div class="panel" v-if="d">
       <h3>业务骨架</h3>
@@ -36,7 +43,9 @@ window.OADashboard = {
       return {
         "矿山": d.mines,
         "矿批": d.ore_lots,
-        "已封样": d.samples_sealed,
+        "已封样(带时刻)": d.samples_sealed,
+        "封样缺时刻": d.samples_sealed_missing_ts,
+        "影子封条草案": d.samples_shadow_sealed,
         "待封样": d.samples_draft,
         "正式证": d.official_grade_certs,
         "扣湿锁定": d.moisture_locked,

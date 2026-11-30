@@ -53,12 +53,8 @@ def issue_grade_cert(body: GradeBody, user=Depends(require_roles("assayer", "adm
         if not sample:
             raise HTTPException(404, "矿样不存在")
         before = count_official_certs(conn)
-        if sample["status"] != "sealed":
-            after = count_official_certs(conn)
-            if after != before:
-                conn.rollback()
-                raise HTTPException(500, "正式证计数异常")
-            raise HTTPException(409, "须先封样冻结方可出具正式品位证")
+        # 双栏口径：sealed 且 sealed_at 非空，缺时刻视同未封（不借邻线单证口径）
+        require_sample_sealed(conn, body.sample_id)
         assay = conn.execute("SELECT * FROM assay_runs WHERE id=?", (body.assay_run_id,)).fetchone()
         if not assay or assay["sample_id"] != body.sample_id:
             raise HTTPException(404, "化验单与样品不匹配")

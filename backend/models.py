@@ -22,7 +22,7 @@ USERS = {
 }
 
 LOT_STATES = ("open", "assaying", "settling", "released", "closed")
-SAMPLE_STATES = ("draft", "sealed", "rejected")
+SAMPLE_STATES = ("draft", "shadow_sealed", "sealed", "rejected")
 ASSAY_STATES = ("pending", "running", "completed", "void")
 CERT_KINDS = ("official", "shadow", "voided")
 MOISTURE_STATES = ("draft", "locked")
